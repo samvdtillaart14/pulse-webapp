@@ -112,3 +112,24 @@ test('Gesimuleerde BLE-band: ontvangen, historie alleen lezen, verbreken',async(
   c.value=view([0,77]);c.dispatchEvent(new Event('characteristicvaluechanged'));assert.equal(last.hr,99)
 })
 
+test('Herverbinden: getDevices zonder kiezer, anders zoekt een tik alleen de vorige band',async()=>{
+  const c=new EventTarget();c.startNotifications=async()=>c
+  const d=new EventTarget();d.id='abc';d.name='WHOOP 4C123'
+  d.gatt={connected:true,connect:async()=>d.gatt,disconnect(){},getPrimaryService:async()=>({getCharacteristic:async()=>c})}
+  let picked=0
+  const ui={state(){},live(){},error:assert.fail}
+  const b=new Band(ui,{bluetooth:{getDevices:async()=>[d],requestDevice:async()=>{picked++;return d}}})
+  assert.equal(await b.restore('abc',true),true);assert.equal(b.status,'connected');assert.equal(picked,0)
+  b.stop()
+  assert.equal(await new Band(ui,{bluetooth:{requestDevice:async()=>d}}).restore('abc'),false)
+  assert.equal(await new Band(ui,{bluetooth:{getDevices:async()=>[]}}).restore('abc'),false)
+  assert.equal(await new Band(ui,{bluetooth:{getDevices:async()=>{throw Error('x')}}}).restore('abc'),false)
+  let options
+  const n=new Band(ui,{bluetooth:{requestDevice:async o=>{options=o;return d}}})
+  await n.pick(false,'WHOOP 4C123')
+  assert.deepEqual(options.filters,[{name:'WHOOP 4C123'}]);assert.equal(options.acceptAllDevices,undefined)
+  n.stop()
+  await n.pick(true,'WHOOP 4C123')
+  assert.deepEqual(options,{filters:[{name:'WHOOP 4C123',services:['heart_rate']}]})
+  n.stop()
+})

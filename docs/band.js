@@ -24,22 +24,29 @@ export class Band {
     this.lost=()=>{if(this.device)this.retry()}
   }
   state(s){this.status=s;this.ui.state(s)}
+  // Geeft true als de band zonder apparaatkiezer wordt verbonden. Bij false kan de app
+  // een knop tonen, want requestDevice() vraagt altijd een tik van de gebruiker.
   async restore(id,hrOnly=false){
-    if(!id||!this.platform?.bluetooth?.getDevices)return
+    if(!id||!this.platform?.bluetooth?.getDevices)return false
     try{
       const d=(await this.platform.bluetooth.getDevices()).find(item=>item.id===id)
-      if(!d||this.status!=='idle')return
+      if(this.status!=='idle')return true
+      if(!d)return false
       this.hrOnly=hrOnly
       this.device=d;d.addEventListener?.('gattserverdisconnected',this.lost)
       this.tries=1
       await this.connect()
-    }catch{this.ui.error('Automatisch verbinden lukt niet. Kies je band opnieuw.')}
+      return true
+    }catch{return false}
   }
-  async pick(hrOnly=false){
+  // Met name toont de kiezer alleen de eerder gekozen band, zodat één tik volstaat.
+  async pick(hrOnly=false,name=null){
     if(this.status!=='idle')return
     this.hrOnly=hrOnly
     this.state('select')
-    const options=hrOnly?{filters:[{services:['heart_rate']}]}:
+    const options=name?(hrOnly?{filters:[{name,services:['heart_rate']}]}:
+      {filters:[{name}],optionalServices:[hr,battery,uuid(1)]}):
+      hrOnly?{filters:[{services:['heart_rate']}]}:
       {acceptAllDevices:true,optionalServices:[hr,battery,uuid(1)]}
     let device
     try{
