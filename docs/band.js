@@ -1,42 +1,70 @@
 import {parseHR,now} from './core.js'
 import {WhoopParser,frame} from './frames.js'
 const uuid=n=>'fd4b000'+n+'-cce1-4033-93ce-002d5875f58a'
+const standard=id=>'0000'+id+'-0000-1000-8000-00805f9b34fb'
+const hr=standard('180d'),battery=standard('180f')
+function selectionError(e){
+  // Sommige browsers geven een tekst of een foutcode terug in plaats van een DOMException.
+  const reason=[e?.name,typeof e==='string'?e:e?.message,e?.code].filter(Boolean).join(' ').slice(0,200)
+  const detail=reason?' ('+reason+')':''
+  if(/powered.?off|turned off|bluetooth (is )?(off|disabled)/i.test(reason))
+    return 'Zet Bluetooth aan in de instellingen van je telefoon en zoek opnieuw.'
+  if(/NotFoundError|AbortError|cancel/i.test(reason))
+    return 'Geen band gekozen. Zet Heart Rate Broadcast aan in WHOOP en zoek opnieuw.'
+  if(/NotAllowedError|SecurityError|unauthori[sz]ed|permission|denied/i.test(reason))
+    return 'Controleer de Bluetooth-toegang van je browser. Op iPhone vind je Bluefy onder Instellingen → Privacy en beveiliging → Bluetooth.'+detail
+  if(/TypeError|unsupported|invalid|NotSupportedError/i.test(reason))
+    return 'De browser kon deze zoekopdracht niet starten. Probeer de andere zoekmethode.'+detail
+  return 'De apparatenlijst kon niet worden geopend. Controleer of Bluetooth aanstaat en Bluefy toegang heeft.'+detail
+}
 export class Band {
-  constructor(ui){
+  constructor(ui,platform=globalThis.navigator){
+    this.platform=platform
     this.ui=ui;this.status='idle';this.seq=0;this.tries=0;this.listeners=[]
     this.lost=()=>{if(this.device)this.retry()}
   }
   state(s){this.status=s;this.ui.state(s)}
-  async restore(id){
-    if(!id||!navigator.bluetooth?.getDevices)return
+  async restore(id,hrOnly=false){
+    if(!id||!this.platform?.bluetooth?.getDevices)return
     try{
-      const d=(await navigator.bluetooth.getDevices()).find(item=>item.id===id)
+      const d=(await this.platform.bluetooth.getDevices()).find(item=>item.id===id)
       if(!d||this.status!=='idle')return
-      this.device=d;d.addEventListener('gattserverdisconnected',this.lost)
+      this.hrOnly=hrOnly
+      this.device=d;d.addEventListener?.('gattserverdisconnected',this.lost)
       this.tries=1
       await this.connect()
     }catch{this.ui.error('Automatisch verbinden lukt niet. Kies je band opnieuw.')}
   }
-  async pick(){
+  async pick(hrOnly=false){
     if(this.status!=='idle')return
+    this.hrOnly=hrOnly
     this.state('select')
+    const options=hrOnly?{filters:[{services:['heart_rate']}]}:
+      {acceptAllDevices:true,optionalServices:[hr,battery,uuid(1)]}
+    let device
     try{
-      const device=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[0x180d,0x180f,uuid(1)]})
+      device=await this.platform.bluetooth.requestDevice(options)
+    }catch(e){
       if(this.status!=='select')return
-      this.device=device
-      device.addEventListener('gattserverdisconnected',this.lost)
-      await this.connect()
-    }catch(e){this.stop();if(e.name!=='NotFoundError')this.ui.error('Geen toegang tot Bluetooth. Controleer je browser en de toestemming voor Bluetooth.')}
+      this.stop();this.ui.error(selectionError(e),!hrOnly);return
+    }
+    if(this.status!=='select')return
+    if(!device?.gatt?.connect){
+      this.stop();this.ui.error('Geen bruikbare band gekozen. Kies je hartslagband opnieuw.',!hrOnly);return
+    }
+    this.device=device
+    device.addEventListener?.('gattserverdisconnected',this.lost)
+    await this.connect()
   }
   clear(){
     clearTimeout(this.timer);clearTimeout(this.syncTimer)
-    for(const [ch,fn] of this.listeners)ch.removeEventListener('characteristicvaluechanged',fn)
+    for(const [ch,fn] of this.listeners)ch.removeEventListener?.('characteristicvaluechanged',fn)
     this.listeners=[];this.writer=null;this.battery=null;this.lastRR=null;this.lastHR=null;this.version={}
   }
   stop(){
     const d=this.device;this.device=null;this.tries=0;this.clear()
-    d?.removeEventListener('gattserverdisconnected',this.lost)
-    if(d?.gatt?.connected)d.gatt.disconnect()
+    d?.removeEventListener?.('gattserverdisconnected',this.lost)
+    if(d?.gatt?.connected)d.gatt.disconnect?.()
     this.state('idle')
   }
   retry(){
@@ -61,15 +89,15 @@ export class Band {
       if(!active()){if(this.device!==d)g.disconnect();return}
       let normal=false,custom=false
       try{
-        const svc=await g.getPrimaryService(0x180d)
-        await listen(await svc.getCharacteristic(0x2a37),v=>{
+        const svc=await g.getPrimaryService(this.hrOnly?'heart_rate':hr)
+        await listen(await svc.getCharacteristic(this.hrOnly?'heart_rate_measurement':standard('2a37')),v=>{
           const s=parseHR(v)
           if(s){this.lastHR=s.t;if(this.lastRR&&s.t-this.lastRR.t<3)s.rr=this.lastRR.rr;this.ui.live(s)}
         })
         normal=true
       }catch{}
       if(!active())return
-      try{
+      if(!this.hrOnly)try{
         const svc=await g.getPrimaryService(uuid(1)),p=new WhoopParser()
         await listen(await svc.getCharacteristic(uuid(5)),v=>{
           p.handleChunk(new Uint8Array(v.buffer,v.byteOffset,v.byteLength),'data')
@@ -93,11 +121,12 @@ export class Band {
       if(!active())return
       if(!normal&&!custom){
         if(this.tries){this.retry();return}
-        this.stop();this.ui.error('Geen hartslagservice gevonden. Zet Heart Rate Broadcast aan in WHOOP en kies je band opnieuw.');return
+        this.stop();this.ui.error('Geen hartslag ontvangen. Zet Heart Rate Broadcast aan in WHOOP en kies je band opnieuw.',!this.hrOnly);return
       }
       this.tries=0;this.state('connected')
+      if(this.hrOnly)return
       try{
-        const bat=await (await g.getPrimaryService(0x180f)).getCharacteristic(0x2a19)
+        const bat=await (await g.getPrimaryService(battery)).getCharacteristic(standard('2a19'))
         const update=v=>{if(active()&&v.byteLength&&v.getUint8(0)<=100)this.battery=v.getUint8(0)}
         if(bat.properties?.read)update(await bat.readValue())
         if(bat.properties?.notify)await listen(bat,update)

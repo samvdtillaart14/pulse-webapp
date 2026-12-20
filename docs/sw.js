@@ -1,4 +1,4 @@
-const name='pulse-webapp-pages-v1',assets=['./','./index.html','./style.css','./app.js','./frames.js','./band.js','./core.js','./scores.js','./view.js','./storage.js','./pulse.png','./word.png','./line.png','./manifest.webmanifest']
+const name='pulse-webapp-pages-v2',assets=['./','./?v=2','./index.html','./style.css','./app.js?v=2','./frames.js','./band.js?v=2','./core.js','./scores.js','./view.js','./storage.js','./pulse.png','./word.png','./line.png','./manifest.webmanifest']
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const cache=await caches.open(name)
   for(const path of assets){
@@ -8,7 +8,7 @@ self.addEventListener('install',e=>e.waitUntil((async()=>{
   }
   await self.skipWaiting()
 })()))
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()))
+self.addEventListener('activate',e=>e.waitUntil(Promise.all([self.clients.claim(),caches.delete('pulse-webapp-pages-v1')])))
 self.addEventListener('fetch',e=>{
   if(e.request.method!=='GET'||!assets.some(a=>new URL(a,self.registration.scope).href===e.request.url))return
   e.respondWith(fetch(e.request).catch(async()=>await (await caches.open(name)).match(e.request)||Response.error()))

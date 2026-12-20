@@ -4,6 +4,8 @@ Zelfstandige webversie van Pulse. De navigatie, het beeldmerk, de iconen van de 
 
 ## Gebruik
 
+Bij een Bluetooth-fout vóór de apparaatkeuze kun je op je iPhone onder Instellingen → Privacy en beveiliging → Bluetooth controleren of Bluefy toegang heeft. Kies daarna in Pulse onder Live → Instellingen de optie **Zoek band**. Verschijnt de lijst nog steeds niet, probeer dan **Zoek alleen hartslag** met Heart Rate Broadcast ingeschakeld. Deze tweede zoekmethode vraagt alleen om de standaard hartslagservice. WHOOP-historie en batterijgegevens zijn dan niet beschikbaar.
+
 [Open Pulse Webapp](https://samvdtillaart14.github.io/pulse-webapp/) of [bekijk de demo](https://samvdtillaart14.github.io/pulse-webapp/#voorbeeld). Ga naar Live → Instellingen → Zoek band, zet Heart Rate Broadcast aan in WHOOP en selecteer de band. Gebruik op iPhone een browser met Web Bluetooth zoals Bluefy. Safari kan wel lokaal bestanden inlezen. De app verstuurt geen meetgegevens. De browser bewaart ze lokaal per webadres (origin). Andere projecten onder hetzelfde GitHub Pages-domein delen die opslagruimte.
 
 - Vandaag toont slaap, herstel, belasting, dagwaarden, stress per vijf minuten, stappen, handmatige activiteiten, het dagboek, bedtijd en een weekoverzicht.

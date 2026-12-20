@@ -1,6 +1,6 @@
 import {now,key,start,analyze,summary,parseCSV,csv,demo,stress} from './core.js'
 import {hrZone,beats,rmssd,sleepNeedMin,strain,DEFAULT_CALIBRATION} from './scores.js'
-import {Band} from './band.js'
+import {Band} from './band.js?v=2'
 import {read,write,latest} from './storage.js'
 import {$,icon,ring,metric,chart,fmt,hm,clock,colors} from './view.js'
 const all=q=>[...document.querySelectorAll(q)]
@@ -24,7 +24,8 @@ const band=new Band({
     if(s==='connected'){
       close();if(location.hash==="#voorbeeld")history.replaceState(null,"",location.pathname);
       liveSince=now();example=false;set('example',false);day=key()
-      if(band.device.id)set('device',band.device.id)
+      notice('')
+      if(band.device.id){set('device',band.device.id);set('hrOnly',band.hrOnly)}
       go('live')
       $('syncText').textContent=''
     }
@@ -46,7 +47,18 @@ const band=new Band({
   },
   canSync:()=>sync&&saving,
   sync:t=>$('syncText').textContent=t,
-  error:notice
+  error(message,alternative){
+    notice(message)
+    if(typeof alternative==='boolean'){
+      const button=document.createElement('button')
+      button.className='wide sub'
+      button.style.marginTop='10px'
+      button.textContent=alternative?'Zoek alleen hartslag':'Zoek alle apparaten'
+      button.onclick=()=>connect(alternative)
+      $('alert').append(button)
+    }
+    window.scrollTo(0,0)
+  }
 })
 function modal(title,html){
   $('modalTitle').textContent=title;$('body').innerHTML=html
@@ -57,17 +69,19 @@ $('close').onclick=close
 $('dialog').onclick=e=>{if(e.target===$('dialog')&&e.clientX<$('dialog').getBoundingClientRect().left)close()}
 function help(){
   modal('Bluetooth verbinden',`<p>Schakel in de WHOOP-app <b>Heart Rate Broadcast</b> in. Draag de band en kies in Pulse <b>Live → Instellingen → Zoek band</b>. Een andere band met een standaard hartslagservice werkt ook.</p>
-  <h2>Op je iPhone</h2><p>Safari heeft geen ingebouwde Web Bluetooth. Open deze pagina in <a target="_blank" rel="noopener" href="https://apps.apple.com/nl/app/bluefy-web-ble-browser/id1492822055">Bluefy</a> en geef Bluetooth-toegang. Sta je band ook toe in de achtergrondinstellingen van Bluefy.</p>
+  <h2>Op je iPhone</h2><p>Safari heeft geen ingebouwde Web Bluetooth. Open deze pagina in <a target="_blank" rel="noopener" href="https://apps.apple.com/nl/app/bluefy-web-ble-browser/id1492822055">Bluefy</a>. Zet Bluetooth aan en geef Bluefy toegang via Instellingen → Privacy en beveiliging → Bluetooth.</p>
+  <p>Verschijnt er geen lijst? Tik op <b>Zoek alleen hartslag</b>. Dan krijg je live hartslag zonder WHOOP-historie of batterijgegevens.</p>
   <button class="sub" id="copy">Kopieer webadres</button>
   <p>Op een pc kun je Chrome of Edge gebruiken via HTTPS of localhost.</p>
   <h2>Als je scherm uitgaat</h2><p>iOS kan de browser pauzeren. Bij terugkeer probeert Pulse de verbinding te herstellen en beschikbare WHOOP 5-metingen op te halen. Er kunnen gaten blijven. Als je de browser sluit, stopt de live-opname.</p>
   <button class="sub import">Open een Pulse-bestand</button>`)
   $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+location.pathname);$('copy').textContent='Gekopieerd'}catch{$('copy').textContent=location.origin+location.pathname}}
 }
-function connect(){
+function connect(hrOnly=false){
   if(band.status!=='idle'){set('device',null);band.stop();settings();return}
   if(!navigator.bluetooth?.requestDevice||!isSecureContext){help();return}
-  close();band.pick()
+  band.pick(hrOnly)
+  if($('dialog').open)close()
 }
 const isToday=()=>day===key()
 const safe=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -86,6 +100,7 @@ $('save').onclick=()=>{if(example){choose(key());return}toggle()}
 function settings(){
   const connected=band.status!=='idle'
   modal('Instellingen',`<h2>Band</h2><article><div class="row"><span>${({idle:'Niet verbonden',connected:'Verbonden',select:'Zoeken…',retry:'Wachten op band…',connecting:'Verbinden…'})[band.status]}</span><button id="pair" style="color:${connected?'var(--hr)':'var(--accent)'}">${connected?'Verbreek':'Zoek band'}</button></div></article>
+  ${connected?'':'<button id="heartOnly">Zoek alleen hartslag</button>'}
   <button id="info">Bluetooth en iPhone</button>
   <h2>Synchronisatie</h2><article><label><input id="hist" type="checkbox" ${sync?'checked':''}> WHOOP-historie opvragen</label>
   ${band.writer&&sync&&saving?'<button id="sync">Nu synchroniseren</button>':''}
@@ -96,7 +111,8 @@ function settings(){
   <div id="more"></div></article>
   <h2>Weergave</h2><article id="options"></article>
   <button class="sub profile">Profiel</button><button id="demo">Toon voorbeeldgegevens</button>`)
-  $('pair').onclick=connect;$('info').onclick=help
+  $('pair').onclick=()=>connect();$('info').onclick=help
+  if(!connected)$('heartOnly').onclick=()=>connect(true)
   $('keep').onchange=()=>{toggle();settings()}
   $('hist').onchange=()=>{sync=$('hist').checked;set('sync',sync);settings();band.sync()}
   if($('sync'))$('sync').onclick=()=>{close();band.sync(true)}
@@ -468,7 +484,7 @@ async function init(){
     if(last&&!example)day=key(last)
   }catch{storageError()}
   await refresh()
-  if(!example)band.restore(pref('device',null))
+  if(!example)band.restore(pref('device',null),pref('hrOnly',false))
 }
 init()
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{})

@@ -43,16 +43,68 @@ test('WHOOP 5 historie met gefragmenteerd frame en 16-bit stappen',()=>{
   assert.equal(p.records[0].steps,42);assert.equal(p.records[0].hr,60)
   data[25]++;p.handleChunk(data,'a');assert.ok(p.badFrames)
 })
+test('Zoeken geeft bruikbare feedback en opent nooit vanzelf een tweede apparaatkiezer',async()=>{
+  for(const [failure,expected] of [
+    [new DOMException('Denied','NotAllowedError'),/Privacy en beveiliging/],
+    [new TypeError('Invalid UUID'),/Invalid UUID/],
+    ['Bluetooth powered off',/Zet Bluetooth aan/],
+    [new DOMException('Cancelled','NotFoundError'),/Geen band gekozen/],
+    [null,/apparatenlijst/],
+    [{code:115},/115/]
+  ]){
+    let error,alternative,count=0
+    const b=new Band({state(){},error:(msg,alt)=>{error=msg;alternative=alt}},
+      {bluetooth:{requestDevice(){count++;throw failure}}})
+    await b.pick()
+    assert.equal(b.status,'idle');assert.equal(count,1)
+    assert.match(error,expected);assert.equal(alternative,true)
+  }
+})
+test('Na geweigerde zoekopties kan een nieuwe tik alleen hartslag aanvragen',async()=>{
+  const c=new EventTarget(),calls=[],services=[]
+  c.startNotifications=async()=>c
+  let last,error
+  const gatt={connect:async()=>gatt,getPrimaryService:async id=>{
+    services.push(id)
+    return {getCharacteristic:async name=>{assert.equal(name,'heart_rate_measurement');return c}}
+  }}
+  const platform={bluetooth:{async requestDevice(options){
+    calls.push(options)
+    if(options.acceptAllDevices)throw new TypeError('Invalid options')
+    return {gatt}
+  }}}
+  const b=new Band({state(){},live:s=>last=s,error:msg=>error=msg},platform)
+  await b.pick();assert.match(error,/Invalid options/);assert.equal(calls.length,1)
+  const picked=b.pick(true)
+  assert.deepEqual(calls[1],{filters:[{services:['heart_rate']}]})
+  await picked
+  assert.deepEqual(services,['heart_rate']);assert.equal(b.status,'connected')
+  c.value=view([0,72]);c.dispatchEvent(new Event('characteristicvaluechanged'))
+  assert.equal(last.hr,72);assert.equal(b.writer,null)
+  b.stop()
+})
+test('Verbindingsfout na kiezen wordt niet gemeld als geweigerde toegang',async()=>{
+  let error
+  const b=new Band({state(){},error:msg=>error=msg},{bluetooth:{requestDevice:async()=>({
+    gatt:{connect:async()=>{throw new Error('disconnected')}}
+  })}})
+  await b.pick()
+  assert.equal(b.status,'idle');assert.match(error,/Verbinding mislukt/)
+})
 test('Gesimuleerde BLE-band: ontvangen, historie alleen lezen, verbreken',async()=>{
-  let last,called=0
-  const b=new Band({live:s=>last=s,state:()=>{},error:assert.fail,canSync:()=>true,sync:()=>{}})
+  let last,called=0,options
+  const b=new Band({live:s=>last=s,state:()=>{},error:assert.fail,canSync:()=>true,sync:()=>{}},
+    {bluetooth:{requestDevice:async request=>{options=request;return d}}})
   const c=new EventTarget();c.startNotifications=async()=>c
   const d=new EventTarget()
   d.gatt={connected:true,connect:async()=>d.gatt,disconnect(){d.gatt.connected=false},getPrimaryService:async id=>{
-    if(id===0x180d)return {getCharacteristic:async()=>c}
+    if(id==='0000180d-0000-1000-8000-00805f9b34fb')return {getCharacteristic:async()=>c}
     throw Error('niet aanwezig')
   }}
-  b.device=d;await b.connect()
+  await b.pick()
+  assert.deepEqual(options,{acceptAllDevices:true,optionalServices:[
+    '0000180d-0000-1000-8000-00805f9b34fb','0000180f-0000-1000-8000-00805f9b34fb','fd4b0001-cce1-4033-93ce-002d5875f58a'
+  ]})
   assert.equal(b.status,'connected');c.value=view([0,99]);c.dispatchEvent(new Event('characteristicvaluechanged'));assert.equal(last.hr,99)
   b.writer={writeValueWithResponse:async data=>{called++;assert.deepEqual([...data],frame(1,22,[0]))}}
   await b.sync();await b.sync();assert.equal(called,1)
