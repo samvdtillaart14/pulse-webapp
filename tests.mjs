@@ -1,0 +1,62 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {parseHR,parseCSV,csv,start,analyze,summary,stress} from './docs/core.js'
+import {Band} from './docs/band.js'
+import {frame,WhoopParser,crc32,crc16Modbus} from './docs/frames.js'
+import {hrZone} from './docs/scores.js'
+const view=b=>new DataView(Uint8Array.from(b).buffer)
+test('Bluetooth: 8/16 bit, RR, energie, contact en afgeknotte packets',()=>{
+  assert.equal(parseHR(view([0,72])).hr,72)
+  assert.deepEqual(parseHR(view([25,100,0,9,0,0,4,0,2])).rr,[1000,500])
+  for(const a of [[],[1,2],[4,70],[0,0],[8,60]])assert.equal(parseHR(view(a)),undefined)
+})
+test('CSV voor iPhone, dagopslag en webexport',()=>{
+  const text='tijd;hr_bpm;rr_ms;batterij_pct\n2025-01-01T10:00:00.123Z;62;965 934;71\n1735725601;63;959;;33.45;1 0 0 0;H;231\n1735725601;68;900;;;;L\nbad;500'
+  const s=parseCSV(text)
+  assert.equal(s.length,2);assert.equal(s[1].steps,231);assert.equal(s[1].hr,63)
+  assert.deepEqual(parseCSV(csv(s)),s)
+  assert.deepEqual(summary(s),{min:62,max:63,avg:62.5})
+})
+test('Zonder metingen geen scores, zonder extra historie geen valse herstelwaarde',()=>{
+  const d='2025-03-15',empty=analyze(d,[],[],{})
+  assert.equal(empty.strain,null);assert.equal(empty.night,null)
+  const data=Array.from({length:7200},(_,i)=>({t:start(d)+i,hr:60,rr:[i%2?976:1024]}))
+  const a=analyze(d,data,data,{})
+  assert.ok(a.night?.hrv>0);assert.equal(a.night.recovery,null)
+  const b=analyze(d,data,data,{},[a,a,a,a])
+  assert.ok(b.night.recovery>=1&&b.night.recovery<=99)
+})
+test('Zones, stappen na tellerreset en stress',()=>{
+  const rows=[123,125,1,7].map((steps,t)=>({t,steps,hr:79,rr:[]}))
+  assert.equal(analyze('2025-02-01',rows,[],{}).steps,9)
+  assert.equal(hrZone(142,{maxHr:190,restingHr:55,zoneMode:'hrr'}),2)
+  assert.equal(stress(rows,55)[0].hr,2)
+})
+test('WHOOP 5 historie met gefragmenteerd frame en 16-bit stappen',()=>{
+  const data=new Uint8Array(124),v=new DataView(data.buffer)
+  data.set([170,1,116,0,1,0])
+  v.setUint16(6,crc16Modbus(data.slice(0,6)),true);data[8]=47;data[9]=18
+  v.setUint32(15,1735725601,true);data[22]=60;data[61]=42;data[63]=17
+  v.setUint32(120,crc32(data.slice(8,120)),true)
+  const p=new WhoopParser()
+  p.handleChunk(data.slice(0,25),'a');p.handleChunk(data.slice(25),'a')
+  assert.equal(p.records[0].steps,42);assert.equal(p.records[0].hr,60)
+  data[25]++;p.handleChunk(data,'a');assert.ok(p.badFrames)
+})
+test('Gesimuleerde BLE-band: ontvangen, historie alleen lezen, verbreken',async()=>{
+  let last,called=0
+  const b=new Band({live:s=>last=s,state:()=>{},error:assert.fail,canSync:()=>true,sync:()=>{}})
+  const c=new EventTarget();c.startNotifications=async()=>c
+  const d=new EventTarget()
+  d.gatt={connected:true,connect:async()=>d.gatt,disconnect(){d.gatt.connected=false},getPrimaryService:async id=>{
+    if(id===0x180d)return {getCharacteristic:async()=>c}
+    throw Error('niet aanwezig')
+  }}
+  b.device=d;await b.connect()
+  assert.equal(b.status,'connected');c.value=view([0,99]);c.dispatchEvent(new Event('characteristicvaluechanged'));assert.equal(last.hr,99)
+  b.writer={writeValueWithResponse:async data=>{called++;assert.deepEqual([...data],frame(1,22,[0]))}}
+  await b.sync();await b.sync();assert.equal(called,1)
+  b.stop();assert.equal(b.status,'idle');assert.equal(d.gatt.connected,false)
+  c.value=view([0,77]);c.dispatchEvent(new Event('characteristicvaluechanged'));assert.equal(last.hr,99)
+})
+

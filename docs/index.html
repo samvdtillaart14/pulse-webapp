@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="nl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050607"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="referrer" content="no-referrer"><title>Pulse Webapp</title>
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="pulse.png"><link rel="apple-touch-icon" href="pulse.png">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<div class="splash" aria-hidden="true"><img src="word.png" alt=""><img src="line.png" alt=""></div>
+<main>
+<button id="mode" hidden>Voorbeeldgegevens · sluit voorbeeld</button>
+<div id="alert" role="status" hidden></div>
+<section id="today">
+<div class="date"><button id="prev" aria-label="Vorige dag"><i data-i="left"></i></button>
+<button id="calendar"><span id="day"></span><i data-i="calendar"></i></button>
+<button id="next" aria-label="Volgende dag"><i data-i="right"></i></button>
+<button id="home" hidden>Vandaag</button><span id="battery"></span></div>
+<div id="rings" class="rings"></div><small id="noNight">Geen nachtdata</small>
+<article><h2>Stappen</h2><div id="steps"></div></article>
+<article><h2>Activiteiten</h2><div id="acts"></div><button id="add" data-action="Activiteiten" class="wide gray">＋ &nbsp; Activiteit toevoegen</button></article>
+<button class="card" data-action="Dagboek" id="journal"><span class="title">Dagboek</span><span class="row"><span id="jtext"></span><i data-i="right"></i></span></button>
+<button class="card" data-action="Vanavond" id="tonight"><span class="title">Vannacht</span><span id="plan"></span></button>
+<div class="two" id="healthStatus"></div>
+<article id="stressBox"><h2><span id="stressName">Stress vandaag</span><button data-tip="stress">ⓘ</button></h2><div class="plot" id="daily"></div></article>
+<article><h2>Belasting &amp; herstel · 7 dagen<button data-tip="week">ⓘ</button></h2><div id="week"></div><div class="legend"><span>● &nbsp;Belasting (0–21)</span><span>● &nbsp;Herstel (%)</span></div></article>
+<article><h2>Dashboard<button data-tip="dash">ⓘ</button></h2><div id="dashboard"></div></article>
+</section>
+<section id="live" hidden>
+<div class="toolbar"><button id="settings" aria-label="Instellingen"><i data-i="gear"></i></button></div>
+<button class="row" id="status"><span id="liveText">Niet verbonden · verbinden in Instellingen</span><i data-i="right"></i></button>
+<div id="heart"></div>
+<div id="tiles" class="two"></div>
+<article><h2>Hartslag · laatste 5 min<button data-tip="hr">ⓘ</button></h2><div class="plot" id="current"></div></article>
+<div id="record"><button class="wide gray" id="save">Stop opname</button><small id="count"></small></div>
+<small id="syncText" role="status"></small>
+</section>
+<section id="health" hidden>
+<div class="toolbar"><button class="profile" aria-label="Profiel"><i data-i="person"></i></button></div>
+<h1>Gezondheid</h1>
+<div id="healthBody"></div>
+</section>
+</main>
+<nav aria-label="Hoofdnavigatie">
+<button data-tab="today" aria-current="page"><i data-i="sun"></i>Vandaag</button>
+<button data-tab="live"><i data-i="heart"></i>Live</button>
+<button data-tab="health"><i data-i="health"></i>Gezondheid</button>
+</nav>
+<dialog id="dialog"><div class="row top"><button id="close" aria-label="Sluiten">Terug</button><h3 id="modalTitle"></h3><span></span></div><div id="body"></div></dialog>
+<input type="file" id="file" accept=".csv,text/csv" multiple hidden>
+<script type="module" src="app.js"></script>
+</body></html>
