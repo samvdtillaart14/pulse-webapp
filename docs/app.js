@@ -1,6 +1,6 @@
 import {now,key,start,analyze,summary,parseCSV,csv,demo,stress} from './core.js'
 import {hrZone,beats,rmssd,sleepNeedMin,strain,DEFAULT_CALIBRATION} from './scores.js'
-import {Band} from './band.js?v=2'
+import {Band} from './band.js?v=3'
 import {read,write,latest} from './storage.js'
 import {$,icon,ring,metric,chart,fmt,hm,clock,colors} from './view.js'
 const all=q=>[...document.querySelectorAll(q)]
@@ -25,7 +25,7 @@ const band=new Band({
       close();if(location.hash==="#voorbeeld")history.replaceState(null,"",location.pathname);
       liveSince=now();example=false;set('example',false);day=key()
       notice('')
-      if(band.device.id){set('device',band.device.id);set('hrOnly',band.hrOnly)}
+      if(band.device.id||band.device.name){set('device',band.device.id||null);set('deviceName',band.device.name||null);set('hrOnly',band.hrOnly)}
       go('live')
       $('syncText').textContent=''
     }
@@ -78,10 +78,22 @@ function help(){
   $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+location.pathname);$('copy').textContent='Gekopieerd'}catch{$('copy').textContent=location.origin+location.pathname}}
 }
 function connect(hrOnly=false){
-  if(band.status!=='idle'){set('device',null);band.stop();settings();return}
+  if(band.status!=='idle'){set('device',null);set('deviceName',null);band.stop();settings();return}
   if(!navigator.bluetooth?.requestDevice||!isSecureContext){help();return}
   band.pick(hrOnly)
   if($('dialog').open)close()
+}
+// Zonder getDevices (zoals in Bluefy) blijft een tik nodig. Deze knop zoekt alleen de vorige band.
+function again(){
+  const name=pref('deviceName',null),hrOnly=pref('hrOnly',false)
+  if(!name&&!pref('device',null))return
+  if(!navigator.bluetooth?.requestDevice||!isSecureContext)return
+  notice('')
+  const button=document.createElement('button')
+  button.className='wide'
+  button.textContent='Verbind met '+(name||'je band')
+  button.onclick=()=>{notice('');band.pick(hrOnly,name)}
+  $('alert').hidden=false;$('alert').append(button)
 }
 const isToday=()=>day===key()
 const safe=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -484,7 +496,7 @@ async function init(){
     if(last&&!example)day=key(last)
   }catch{storageError()}
   await refresh()
-  if(!example)band.restore(pref('device',null),pref('hrOnly',false))
+  if(!example&&!await band.restore(pref('device',null),pref('hrOnly',false))&&band.status==='idle')again()
 }
 init()
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{})

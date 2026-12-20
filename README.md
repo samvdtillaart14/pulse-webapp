@@ -16,7 +16,7 @@ Bij een Bluetooth-fout vóór de apparaatkeuze kun je op je iPhone onder Instell
 
 ## Grenzen
 
-Een webpagina kan bij een vergrendeld scherm pauzeren. Sluiten van het tabblad stopt de opname. Een service worker kan geen Bluetooth uitlezen. Bij een onderbreking probeert de pagina opnieuw te verbinden. Op browsers met getDevices probeert Pulse een eerder toegestane band weer te verbinden na openen. Verbreek wist de apparaatkeuze.
+Een webpagina kan bij een vergrendeld scherm pauzeren. Sluiten van het tabblad stopt de opname. Een service worker kan geen Bluetooth uitlezen. Bij een onderbreking probeert de pagina opnieuw te verbinden. Op browsers met getDevices probeert Pulse een eerder toegestane band weer te verbinden na openen. Zonder getDevices, zoals in Bluefy, toont Pulse na openen de knop **Verbind met [band]**. Die zoekt alleen de vorige band, zodat één tik in de kiezer volstaat. Verbreek wist de apparaatkeuze.
 
 De standaard hartslagservice is 180D/2A37. Bij WHOOP 5 wordt ook FD4B0005 gelezen. Als de instelling voor historie aan staat vraagt de app beschikbare geschiedenis op met commando 22 bij verbinden en bij terugkeer. Er wordt nooit een wisbevestiging (23) verstuurd. De historie kan hierdoor beperkt blijven tot het eerste blok. De app kan ook historische meldingen tijdens een andere synchronisatie ontvangen. Tijd zonder metingen blijft leeg.
 
